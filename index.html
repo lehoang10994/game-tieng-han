@@ -181,7 +181,7 @@ details{margin:14px 0}summary{cursor:pointer;font-weight:600;min-height:44px;dis
 <main class="w">
 <section id="home">
 <div id="nv" class="tr hide" style="margin-top:0" role="status"><p>Có bản mới của game. Tiến độ của bạn vẫn giữ nguyên.</p><div class="row"><button class="p" id="nb">Tải lại để dùng bản mới</button></div></div>
-<p class="hint" id="bd" style="margin:0 0 4px;font-size:13px">Bản 31/12/2026, 15:01</p>
+<p class="hint" id="bd" style="margin:0 0 4px;font-size:13px">Bản 31/12/2026, 15:04</p>
 <div class="vbox hide" id="vb"><p><b>Máy này chưa có giọng đọc tiếng Hàn.</b> Bạn vẫn chơi được, chỗ cần nghe game sẽ hiện chữ. Muốn nghe thì cài thêm giọng, miễn phí:</p>
 <ul><li>iPhone, iPad: Cài đặt, Trợ năng, mục đọc nội dung (Spoken Content), Giọng nói, Tiếng Hàn.</li><li>Android: tìm "Chuyển văn bản thành giọng nói" trong Cài đặt, rồi cài dữ liệu giọng tiếng Hàn.</li><li>Windows: Cài đặt, Thời gian và ngôn ngữ, Giọng nói, Thêm giọng nói, Korean.</li><li>Mac: Cài đặt hệ thống, Trợ năng, mục đọc nội dung (Spoken Content), Giọng hệ thống, Korean.</li></ul><p style="margin:8px 0 0">Cài xong bạn mở lại trang này.</p></div>
 <h2 class="grp">Học</h2>
@@ -1309,8 +1309,9 @@ let TTS=null;const tp=(async()=>{if(!OFF)try{TTS=window.claude?await window.clau
 const tsEl=()=>$('play').classList.contains('hide')?$('ts0'):$('ts');
 function note(t){const e=tsEl();if(e)e.textContent=t}
 const isKo=v=>/^ko/i.test(v.lang||''),textOf=t=>Array.isArray(t)?t.map(l=>l.text).join(' '):t;
-/* mute: máy chắc chắn không có giọng tiếng Hàn. Danh sách giọng còn trống thì chưa biết nên vẫn thử đọc */
-const mute=()=>{if(TTS&&!off())return false;if(!S)return true;const a=S.getVoices();return a.length>0&&!a.some(isKo)};
+/* mute: máy chắc chắn không có giọng tiếng Hàn. Danh sách giọng còn trống thì chưa biết nên vẫn thử đọc; đọc thử mà không ra tiếng (dumb) thì coi như không có */
+let dumb=false;
+const mute=()=>{if(TTS&&!off())return false;if(!S)return true;const a=S.getVoices();return a.length?!a.some(isKo):dumb};
 function noVoice(t){const e=tsEl();if(!e)return;const show=()=>{e.innerHTML='<b lang="ko" style="color:var(--ink);font-size:17px">'+esc(textOf(t))+'</b>'};if(['race','reply','survive'].includes(mode))return show();
  e.innerHTML='Máy này chưa đọc được tiếng Hàn. <button>Hiện chữ</button>';e.lastChild.onclick=show}
 function voiceBox(){$('vb').classList.toggle('hide',!mute())}
@@ -1320,8 +1321,9 @@ const hush=()=>{sayN++;S&&S.cancel();TTS&&TTS.stop().catch(()=>{})};
 async function say(t,r){const me=++sayN;r=r||.9;S&&S.cancel();note('Đang đọc…');try{const tt=off()||OFF?null:TTS||await Promise.race([tp,tmo(S&&S.getVoices().some(isKo)?1200:4000)]);if(me!==sayN)return;
  if(tt){await tt.speak(Array.isArray(t)?t.map(l=>({text:l.text,voice:l.voice,gapBeforeMs:300})):t,{rate:Math.max(.7,r),language:'ko'});if(me===sayN)note('');return}}catch(e){if(me!==sayN)return;if(e&&e.reason==='viewer_stopped'){note('');return}}
  if(!webSay(t,r))noVoice(t);else setTimeout(()=>{if(me===sayN)note('')},1500)}
-function webSay(t,r){if(!S)return false;S.cancel();const list=S.getVoices(),all=list.filter(isKo);if(list.length&&!all.length)return false;const own=off()?all.filter(v=>v.localService):[],ko=own.length?own:all,v0=ko[0],v1=ko.find(v=>v!==v0);
- (Array.isArray(t)?t:[{text:t,n:0}]).forEach(l=>{const u=new SpeechSynthesisUtterance(l.text),v=l.n%2&&v1||v0;u.lang='ko-KR';u.rate=r;if(l.n%2)u.pitch=v1?1:1.35;if(v)u.voice=v;S.speak(u)});return true}
+function webSay(t,r){if(!S)return false;S.cancel();const list=S.getVoices(),all=list.filter(isKo);if(list.length&&!all.length)return false;let on=false;const me=sayN,own=off()?all.filter(v=>v.localService):[],ko=own.length?own:all,v0=ko[0],v1=ko.find(v=>v!==v0);
+ (Array.isArray(t)?t:[{text:t,n:0}]).forEach(l=>{const u=new SpeechSynthesisUtterance(l.text),v=l.n%2&&v1||v0;u.lang='ko-KR';u.rate=r;if(l.n%2)u.pitch=v1?1:1.35;if(v)u.voice=v;u.onstart=()=>{on=true;dumb=false};S.speak(u)});
+ if(!list.length)setTimeout(()=>{if(me!==sayN||on||S.speaking||S.getVoices().length)return;dumb=true;voiceBox();noVoice(t)},2500);return true}
 /* Đọc rồi đợi đọc xong (giọng của máy không báo lúc xong nên hỏi lại speechSynthesis), có hạn giờ để ván không bị treo */
 async function hear(t,r){const n=textOf(t).replace(/\s/g,'').length;await Promise.race([say(t,r),tmo(6000+n*330/r)]);if(mute()){await tmo(500+n*120);return}const z=Date.now()+1500+n*260/r;while(S&&(S.speaking||S.pending)&&Date.now()<z)await tmo(80)}
 $('vt').onclick=()=>say('안녕하세요? 만나서 반가워요.',.9);
@@ -1964,7 +1966,7 @@ try{if(HOT){HOT.snapshot&&HOT.snapshot(()=>$('play').classList.contains('hide')|
 </script>
 <script>
 /* Bản không cần mạng: đăng ký sw.js và báo khi có bản mới. Trang biết mã của mình (GV); kho mới tiếp quản thì hiện lời báo, không bao giờ tự tải lại */
-(()=>{const GV='han-f0f1cbc0f4b9',$=i=>document.getElementById(i),sw=navigator.serviceWorker;$('nb').onclick=()=>location.reload();if(!sw||location.protocol!=='https:'||!window.caches)return;let reg=null,last=0;
+(()=>{const GV='han-e0cd5eac8f17',$=i=>document.getElementById(i),sw=navigator.serviceWorker;$('nb').onclick=()=>location.reload();if(!sw||location.protocol!=='https:'||!window.caches)return;let reg=null,last=0;
 const look=async()=>{try{const k=(await caches.keys()).filter(x=>x.startsWith('han-'));$('nv').classList.toggle('hide',!sw.controller||!k.length||k.includes(GV))}catch(e){}};
 const ask=()=>{look();if(!reg||document.hidden||navigator.onLine===false||Date.now()-last<10000)return;last=Date.now();reg.update().then(look).catch(()=>{last=0})};
 sw.addEventListener('controllerchange',()=>{for(const t of[0,400,1500,5000,15000])setTimeout(look,t)});document.addEventListener('visibilitychange',ask);addEventListener('pageshow',ask);addEventListener('online',ask);
